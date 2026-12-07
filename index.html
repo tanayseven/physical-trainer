@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Form Coach 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+:root{--bg:#0d1117;--panel:#151b23;--line:#263040;--ink:#e8edf3;--mute:#8a97a8;--acc:#c8f550;--bad:#ff5a5a;--bone:#4cc9f0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line)}
+h1{font:700 28px/1 'Barlow Condensed',sans-serif;margin:0 14px 0 0}
+.seg{display:flex;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{background:none;border:0;color:var(--mute);padding:8px 14px;border-radius:7px;font:600 14px Inter,sans-serif;cursor:pointer}
+.seg button.on{background:var(--acc);color:#111}
+.btn{background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:9px 14px;border-radius:10px;font:600 14px Inter,sans-serif;cursor:pointer;min-height:40px}
+.btn:hover{border-color:#3a4a60}.btn.primary{background:var(--acc);color:#111;border-color:var(--acc)}
+.btn.live{background:var(--bad);border-color:var(--bad);color:#fff}
+.spacer{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:16px 18px;height:calc(100vh - 67px);min-height:560px}
+#stage{position:relative;border-radius:14px;overflow:hidden;background:#0a0e13;border:1px solid var(--line)}
+#stage>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;left:20px;top:14px;pointer-events:none}
+#reps{font:700 120px/.9 'Barlow Condensed',sans-serif;transition:transform .15s}
+#reps.pop{transform:scale(1.12);color:var(--acc)}
+.sub{color:var(--mute);font-size:14px}
+#msg{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:90%;padding:10px 20px;border-radius:999px;background:rgba(5,8,12,.75);font-weight:600;font-size:18px;text-align:center;pointer-events:none}
+#msg.good{color:var(--acc)}#msg.bad{color:var(--bad)}#msg:empty{display:none}
+#intro{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,14,19,.82);text-align:center;padding:24px}
+#intro h2{font:700 40px/1.05 'Barlow Condensed',sans-serif;margin:0 0 8px}
+#intro p{color:var(--mute);max-width:440px;margin:0 auto 18px}
+#intro.hide{display:none}
+aside{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h3{margin:0 0 8px;font-size:13px;color:var(--mute);font-weight:600}
+.cam{position:relative;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mirror{transform:scaleX(-1)}
+.gwrap{position:relative;height:14px;background:#0d1218;border-radius:7px;overflow:hidden;margin:6px 0 4px}
+#gfill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#2a7fa8,var(--bone));width:0;transition:width .08s}
+.mark{position:absolute;top:0;bottom:0;width:2px;background:var(--acc)}
+.grow{display:flex;justify-content:space-between;align-items:baseline}
+#gval{font:700 34px/1 'Barlow Condensed',sans-serif}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats b{display:block;font:700 28px/1.1 'Barlow Condensed',sans-serif}
+.stats span{font-size:12px;color:var(--mute)}
+#log{list-style:none;margin:0;padding:0;font-size:13px;max-height:150px;overflow:auto}
+#log li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:8px}
+#log li i{font-style:normal;color:var(--mute);margin-left:auto}
+.ok{color:var(--acc)}.no{color:var(--bad)}
+#tip{font-size:13px;color:var(--mute);margin:0}
+#status{font-size:13px;color:var(--mute)}
+#dl{display:none;color:var(--acc);font-weight:600}
+label.chk{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:14px;cursor:pointer}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#stage{height:62vh}#reps{font-size:84px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Form Coach 3D</h1>
+  <div class="seg" id="exSeg"></div>
+  <span class="spacer"></span>
+  <label class="chk"><input type="checkbox" id="voice" checked> Voice cues</label>
+  <button class="btn" id="fileBtn">Use video file</button>
+  <input type="file" id="file" accept="video/*" hidden>
+  <button class="btn" id="recBtn" disabled>Record session</button>
+  <button class="btn" id="resetBtn">Reset</button>
+</header>
+
+<main>
+  <section id="stage">
+    <div class="hud">
+      <div id="reps">0</div>
+      <div class="sub" id="hudSub">Squat · good reps</div>
+    </div>
+    <div id="msg"></div>
+    <div id="intro">
+      <div>
+        <h2>Live coaching, in 3D</h2>
+        <p>Your webcam drives a 3D skeleton. Pick an exercise, step back until your whole body is in frame, and start moving. Drag to orbit the 3D view, scroll to zoom.</p>
+        <button class="btn primary" id="camBtn">Start camera</button>
+        <p id="status" style="margin-top:14px">Model loads on start (about 9 MB, first time only).</p>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <div class="cam"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+      <p id="tip" style="margin-top:10px"></p>
+    </div>
+    <div class="card">
+      <div class="grow"><h3 id="gLabel">Knee angle</h3><span id="phase" class="sub">–</span></div>
+      <div class="grow"><span id="gval">–</span><span class="sub" id="gHint"></span></div>
+      <div class="gwrap"><div id="gfill"></div><div class="mark" id="m1"></div><div class="mark" id="m2"></div></div>
+    </div>
+    <div class="card stats">
+      <div><b id="sGood">0</b><span>counted</span></div>
+      <div><b id="sBad">0</b><span>not counted</span></div>
+      <div><b id="sTime">0:00</b><span>session</span></div>
+    </div>
+    <div class="card">
+      <h3>Rep log</h3>
+      <ul id="log"><li class="sub">Reps will show here.</li></ul>
+      <a id="dl" href="#">Download recording</a>
+    </div>
+  </aside>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PoseLandmarker, FilesetResolver, DrawingUtils } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+const $ = id => document.getElementById(id);
+const video = $('video'), over = $('overlay'), octx = over.getContext('2d'), draw2d = new DrawingUtils(octx);
+
+/* ---------------- 3D scene ---------------- */
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0e13);
+scene.fog = new THREE.Fog(0x0a0e13, 6, 14);
+const cam = new THREE.PerspectiveCamera(45, 1, 0.05, 50);
+cam.position.set(1.7, 1.5, 3.3);
+const controls = new OrbitControls(cam, renderer.domElement);
+controls.target.set(0, 0.85, 0); controls.enableDamping = true; controls.update();
+scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x1a1f28, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(2, 4, 3); scene.add(sun);
+scene.add(new THREE.GridHelper(10, 20, 0x2c3a4d, 0x18212d));
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 40), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .4 }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.002; scene.add(shadow);
+
+const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .4, metalness: .05 });
+const M = { joint: mat(0xe8edf3), key: mat(0xc8f550), bad: mat(0xff5a5a), bone: mat(0x4cc9f0), boneBad: mat(0xff5a5a) };
+M.key.emissive = new THREE.Color(0x2a3a08); M.bad.emissive = new THREE.Color(0x501010);
+const sphereG = new THREE.SphereGeometry(1, 20, 14), cylG = new THREE.CylinderGeometry(1, 1, 1, 14);
+const BODY = []; for (let i = 11; i < 33; i++) BODY.push(i);
+const joints = {};
+for (const i of BODY) { const m = new THREE.Mesh(sphereG, M.joint); m.scale.setScalar(i >= 29 ? .022 : .036); scene.add(m); joints[i] = m; }
+const head = new THREE.Mesh(sphereG, M.joint); head.scale.setScalar(.1); scene.add(head);
+const bones = PoseLandmarker.POSE_CONNECTIONS.filter(c => c.start >= 11 && c.end >= 11)
+  .map(c => { const m = new THREE.Mesh(cylG, M.bone); scene.add(m); return { a: c.start, b: c.end, m }; });
+const neck = new THREE.Mesh(cylG, M.bone); scene.add(neck);
+const skeleton = [...Object.values(joints), head, neck, ...bones.map(b => b.m), shadow];
+const setSkel = v => skeleton.forEach(m => m.visible = v);
+setSkel(false);
+
+const UP = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3();
+function placeBone(m, p, q, r) {
+  tmp.subVectors(q, p); const L = tmp.length();
+  m.position.copy(p).addScaledVector(tmp, .5); m.scale.set(r, L, r);
+  if (L > 1e-6) m.quaternion.setFromUnitVectors(UP, tmp.divideScalar(L));
+}
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+
+/* ---------------- math on MediaPipe world coords (metres, y down) ---------------- */
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+const len = v => Math.hypot(v.x, v.y, v.z) || 1;
+const clamp1 = x => Math.max(-1, Math.min(1, x));
+const DEG = 180 / Math.PI;
+function ang(a, b, c) { const u = sub(a, b), v = sub(c, b); return Math.acos(clamp1((u.x * v.x + u.y * v.y + u.z * v.z) / (len(u) * len(v)))) * DEG; }
+const fromUp = v => Math.acos(clamp1(-v.y / len(v))) * DEG;     // 0 = pointing straight up
+const fromDown = v => Math.acos(clamp1(v.y / len(v))) * DEG;    // 0 = pointing straight down
+
+/* ---------------- exercises ---------------- */
+let st;
+const EX = {
+  squat: { name: 'Squat', label: 'Knee angle', lo: 60, hi: 180, marks: [100, 165], key: [23, 24, 25, 26, 27, 28],
+    hint: 'Below 100° counts', tip: 'Stand at 45° to the camera with your whole body in frame, feet included.',
+    run(w) {
+      const a = (ang(w[23], w[25], w[27]) + ang(w[24], w[26], w[28])) / 2, f = [];
+      const lean = fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24])));
+      if (a < 140 && lean > 45) f.push({ msg: 'Chest up, you\'re folding forward', j: [11, 12, 23, 24] });
+      if (a < 125) { const kw = Math.abs(w[25].x - w[26].x), aw = Math.abs(w[27].x - w[28].x);
+        if (aw > .12 && kw < .75 * aw) f.push({ msg: 'Push your knees out over your toes', j: [25, 26] }); }
+      if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
+      else if (st.phase === 'down') { st.ext = Math.min(st.ext, a);
+        if (a > 165) { st.phase = 'up'; st.ext <= 100 ? rep(true, `Good depth, ${Math.round(st.ext)}°`) : rep(false, 'Go deeper, rep not counted'); } }
+      return { a, f };
+    } },
+  pushup: { name: 'Push-up', label: 'Elbow angle', lo: 40, hi: 180, marks: [95, 155], key: [11, 12, 13, 14, 15, 16],
+    hint: 'Below 95° counts', tip: 'Put the camera side-on at floor height so your whole body is visible.',
+    run(w, v) {
+      const L = v[11] + v[13] + v[15] + v[23] + v[27], R = v[12] + v[14] + v[16] + v[24] + v[28];
+      const [s, e, wr, h, an] = L >= R ? [11, 13, 15, 23, 27] : [12, 14, 16, 24, 28];
+      const a = ang(w[s], w[e], w[wr]), body = ang(w[s], w[h], w[an]), f = [];
+      if (body < 155) { const line = (w[s].y + w[an].y) / 2;
+        f.push({ msg: w[h].y < line ? 'Lower your hips, keep one straight line' : 'Hips sagging, brace your core', j: [h] }); }
+      if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
+      else if (st.phase === 'down') { st.ext = Math.min(st.ext, a);
+        if (a > 155) { st.phase = 'up'; st.ext <= 95 ? rep(true, `Chest low, ${Math.round(st.ext)}°`) : rep(false, 'Lower your chest further, not counted'); } }
+      return { a, f };
+    } },
+  curl: { name: 'Bicep curl', label: 'Elbow angle (working arm)', lo: 20, hi: 180, marks: [50, 150], key: [13, 14, 15, 16],
+    hint: 'Up below 50°, down above 150°', tip: 'Face the camera with your upper body and hips in frame. Each arm counts separately.',
+    run(w, v) {
+      const f = []; let show = null;
+      for (const [k, s, e, wr] of [['L', 11, 13, 15], ['R', 12, 14, 16]]) {
+        if (v[e] < .5 || v[wr] < .5) continue;
+        const a = ang(w[s], w[e], w[wr]), arm = st[k];
+        show = show === null ? a : Math.min(show, a);
+        if (a < 120 && fromDown(sub(w[e], w[s])) > 35) f.push({ msg: 'Keep your elbows pinned to your sides', j: [e] });
+        if (arm.phase === 'down' && a < 110) { arm.phase = 'up'; arm.ext = a; }
+        else if (arm.phase === 'up') { arm.ext = Math.min(arm.ext, a);
+          if (a > 150) { arm.phase = 'down'; const side = k === 'L' ? 'Left' : 'Right';
+            arm.ext <= 50 ? rep(true, `${side} arm, full curl`, k) : rep(false, `${side} arm: curl all the way up`, k); } }
+      }
+      return { a: show, f };
+    } },
+  press: { name: 'Shoulder press', label: 'Elbow angle', lo: 40, hi: 180, marks: [100, 160], key: [13, 14, 15, 16],
+    hint: 'Lock out above 160°', tip: 'Face the camera and leave room above your head for the lockout.',
+    run(w) {
+      const a = (ang(w[11], w[13], w[15]) + ang(w[12], w[14], w[16])) / 2, f = [];
+      const overhead = w[15].y < w[0].y && w[16].y < w[0].y;
+      if (a > 120 && fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))) > 15) f.push({ msg: 'Brace your core, don\'t lean back', j: [11, 12, 23, 24] });
+      if (st.phase === 'top' && a < 100) st.phase = 'down';
+      else if (st.phase === 'down' && a > 115) st.phase = 'rising';
+      else if (st.phase === 'rising') {
+        if (a > 160 && overhead) { st.phase = 'top'; rep(true, 'Full lockout'); }
+        else if (a < 100) { st.phase = 'down'; rep(false, 'Press all the way overhead, not counted'); } }
+      return { a, f };
+    } },
+};
+const INIT = { squat: 'up', pushup: 'up', curl: 'up', press: 'top' };
+let cur = 'squat';
+
+/* ---------------- UI ---------------- */
+$('exSeg').innerHTML = Object.entries(EX).map(([k, e]) => `<button data-k="${k}">${e.name}</button>`).join('');
+$('exSeg').onclick = e => { const k = e.target.dataset.k; if (k) selectEx(k); };
+let t0 = null, flashUntil = 0, flashTxt = '', flashKind = '', faults = [], log = [];
+function resetState() {
+  st = { reps: 0, bad: 0, phase: INIT[cur], ext: 0, L: { phase: 'down', ext: 0, n: 0 }, R: { phase: 'down', ext: 0, n: 0 } };
+  log = []; renderLog(); renderStats(); t0 = running ? performance.now() : null;
+}
+function selectEx(k) {
+  cur = k; const e = EX[k];
+  document.querySelectorAll('#exSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('gLabel').textContent = e.label; $('gHint').textContent = e.hint; $('tip').textContent = e.tip;
+  e.marks.forEach((m, i) => $('m' + (i + 1)).style.left = ((m - e.lo) / (e.hi - e.lo) * 100) + '%');
+  resetState();
+}
+function renderStats() {
+  $('reps').textContent = st.reps; $('sGood').textContent = st.reps; $('sBad').textContent = st.bad;
+  $('hudSub').textContent = cur === 'curl' ? `Bicep curl · left ${st.L.n} · right ${st.R.n}` : `${EX[cur].name} · good reps`;
+}
+function renderLog() {
+  $('log').innerHTML = log.length ? log.slice(0, 30).map(l => `<li><span class="${l.ok ? 'ok' : 'no'}">${l.ok ? '✓' : '✗'}</span>${l.msg}<i>${l.t}</i></li>`).join('')
+    : '<li class="sub">Reps will show here.</li>';
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function rep(ok, msg, side) {
+  if (ok) { st.reps++; if (side) st[side].n++; const r = $('reps'); r.classList.add('pop'); setTimeout(() => r.classList.remove('pop'), 180); say(String(st.reps), true); }
+  else { st.bad++; say(msg.split(',')[0], true); }
+  flashTxt = msg; flashKind = ok ? 'good' : 'bad'; flashUntil = performance.now() + 1600;
+  log.unshift({ ok, msg, t: t0 ? fmt((performance.now() - t0) / 1000) : '' }); renderLog(); renderStats();
+}
+let lastSaid = {};
+function say(text, force) {
+  if (!$('voice').checked || !('speechSynthesis' in window)) return;
+  const now = performance.now(); if (!force && now - (lastSaid[text] || 0) < 5000) return;
+  lastSaid[text] = now; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; speechSynthesis.speak(u);
+}
+function setMsg() {
+  const el = $('msg'), now = performance.now();
+  if (now < flashUntil) { el.textContent = flashTxt; el.className = flashKind; }
+  else if (faults.length) { el.textContent = faults[0].msg; el.className = 'bad'; say(faults[0].msg); }
+  else { el.textContent = ''; el.className = ''; }
+}
+function gauge(a) {
+  const e = EX[cur];
+  if (a == null) { $('gval').textContent = '–'; $('gfill').style.width = '0'; return; }
+  $('gval').textContent = Math.round(a) + '°';
+  $('gfill').style.width = Math.max(0, Math.min(100, (a - e.lo) / (e.hi - e.lo) * 100)) + '%';
+  $('phase').textContent = cur === 'curl' ? `L ${st.L.phase} · R ${st.R.phase}` : st.phase;
+}
+
+/* ---------------- pose processing ---------------- */
+let landmarker = null, running = false, mirror = true, lastT = -1, sm = null, floorOff = null;
+const ALPHA = .5;
+function smooth(w) {
+  if (!sm) sm = w.map(p => ({ x: p.x, y: p.y, z: p.z }));
+  else w.forEach((p, i) => { const s = sm[i]; s.x += ALPHA * (p.x - s.x); s.y += ALPHA * (p.y - s.y); s.z += ALPHA * (p.z - s.z); });
+  return sm;
+}
+function update3D(w, f) {
+  const sx = mirror ? -1 : 1;
+  const P = w.map(p => new THREE.Vector3(sx * p.x, -p.y, -p.z));
+  let minY = Infinity; for (const i of BODY) minY = Math.min(minY, P[i].y);
+  floorOff = floorOff === null ? -minY : floorOff + (-minY - floorOff) * .3;
+  P.forEach(p => p.y += floorOff);
+  const badJ = new Set(f.flatMap(x => x.j)), keyJ = new Set(EX[cur].key);
+  for (const i of BODY) { const m = joints[i]; m.position.copy(P[i]); m.material = badJ.has(i) ? M.bad : keyJ.has(i) ? M.key : M.joint; }
+  for (const b of bones) { placeBone(b.m, P[b.a], P[b.b], .018); b.m.material = badJ.has(b.a) || badJ.has(b.b) ? M.boneBad : M.bone; }
+  const hp = P[7].clone().add(P[8]).multiplyScalar(.5);
+  head.position.copy(hp);
+  placeBone(neck, P[11].clone().add(P[12]).multiplyScalar(.5), hp, .025);
+  const hip = P[23].clone().add(P[24]).multiplyScalar(.5);
+  shadow.position.set(hip.x, .002, hip.z);
+  setSkel(true);
+}
+function process(r) {
+  octx.clearRect(0, 0, over.width, over.height);
+  if (!r.landmarks.length) { sm = null; faults = []; setSkel(false); gauge(null); $('msg').textContent = 'Step into frame, whole body visible'; $('msg').className = ''; return; }
+  const lm = r.landmarks[0];
+  draw2d.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, { color: '#4cc9f0', lineWidth: 3 });
+  draw2d.drawLandmarks(lm, { color: '#c8f550', radius: 3, lineWidth: 1 });
+  const vis = lm.map(p => p.visibility ?? 1);
+  const w = smooth(r.worldLandmarks[0]);
+  const { a, f } = EX[cur].run(w, vis);
+  faults = f; update3D(w, f); gauge(a); setMsg();
+}
+
+/* ---------------- recording (3D view + camera inset + HUD) ---------------- */
+const rc = document.createElement('canvas'); rc.width = 1280; rc.height = 720; const rx = rc.getContext('2d');
+let recorder = null, chunks = [];
+function cover(ctx, img, x, y, w, h) {
+  const sw = img.videoWidth || img.width, sh = img.videoHeight || img.height; if (!sw || !sh) return;
+  const k = Math.max(w / sw, h / sh), dw = sw * k, dh = sh * k; ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+function compose() {
+  rx.fillStyle = '#0a0e13'; rx.fillRect(0, 0, 1280, 720); cover(rx, renderer.domElement, 0, 0, 1280, 720);
+  const iw = 352, ih = 264, ix = 1280 - iw - 20, iy = 720 - ih - 20;
+  rx.save(); rx.beginPath(); rx.roundRect(ix, iy, iw, ih, 12); rx.clip();
+  if (mirror) { rx.translate(ix + iw, iy); rx.scale(-1, 1); } else rx.translate(ix, iy);
+  cover(rx, video, 0, 0, iw, ih); cover(rx, over, 0, 0, iw, ih); rx.restore();
+  rx.fillStyle = '#e8edf3'; rx.font = '700 128px "Barlow Condensed", sans-serif'; rx.textAlign = 'left'; rx.fillText(st.reps, 32, 132);
+  rx.fillStyle = '#8a97a8'; rx.font = '500 22px Inter, sans-serif'; rx.fillText($('hudSub').textContent, 36, 168);
+  rx.fillText(`${EX[cur].label}: ${$('gval').textContent}`, 36, 200);
+  const m = $('msg'); if (m.textContent) { rx.fillStyle = m.className === 'good' ? '#c8f550' : m.className === 'bad' ? '#ff5a5a' : '#e8edf3'; rx.font = '600 30px Inter, sans-serif'; rx.fillText(m.textContent, 36, 690); }
+  rx.fillStyle = '#ff5a5a'; rx.beginPath(); rx.arc(1250, 30, 9, 0, 7); rx.fill();
+}
+$('recBtn').onclick = () => {
+  if (recorder) { recorder.stop(); return; }
+  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  chunks = []; recorder = new MediaRecorder(rc.captureStream(30), { mimeType: type, videoBitsPerSecond: 5e6 });
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type }), a = $('dl');
+    a.href = URL.createObjectURL(blob); a.download = `workout-${cur}-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+    a.style.display = 'inline-block'; a.click();
+    recorder = null; $('recBtn').textContent = 'Record session'; $('recBtn').classList.remove('live');
+  };
+  recorder.start(500); $('recBtn').textContent = 'Stop recording'; $('recBtn').classList.add('live');
+};
+
+/* ---------------- sources ---------------- */
+async function ensureModel() {
+  if (landmarker) return;
+  $('status').textContent = 'Loading pose model…';
+  const fs = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', delegate: d },
+    runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minTrackingConfidence: .5 });
+  try { landmarker = await PoseLandmarker.createFromOptions(fs, opts('GPU')); }
+  catch { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+}
+function stopStream() { if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; } }
+function setMirror(m) { mirror = m; video.classList.toggle('mirror', m); over.classList.toggle('mirror', m); sm = null; floorOff = null; }
+function begin() {
+  over.width = video.videoWidth; over.height = video.videoHeight;
+  running = true; $('intro').classList.add('hide'); $('recBtn').disabled = false; resetState();
+}
+$('camBtn').onclick = async () => {
+  try {
+    await ensureModel();
+    $('status').textContent = 'Waiting for camera permission…';
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    stopStream(); video.removeAttribute('src'); video.loop = false; video.srcObject = s; setMirror(true);
+    await video.play(); begin();
+  } catch (e) {
+    $('status').textContent = `Couldn't start: ${e.message}. Open this page from http://localhost or https, and allow camera access.`;
+  }
+};
+$('fileBtn').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    await ensureModel(); stopStream();
+    video.src = URL.createObjectURL(f); video.loop = true; setMirror(false);
+    await video.play(); begin();
+  } catch (err) { $('status').textContent = `Couldn't load video: ${err.message}`; }
+};
+$('resetBtn').onclick = resetState;
+
+/* ---------------- main loop ---------------- */
+function loop() {
+  requestAnimationFrame(loop);
+  controls.update();
+  if (running && landmarker && video.readyState >= 2 && video.currentTime !== lastT) {
+    lastT = video.currentTime;
+    process(landmarker.detectForVideo(video, performance.now()));
+  } else if (running) setMsg();
+  if (t0) $('sTime').textContent = fmt((performance.now() - t0) / 1000);
+  renderer.render(scene, cam);
+  if (recorder) compose();
+}
+selectEx('squat');
+loop();
+</script>
+</body>
+</html>

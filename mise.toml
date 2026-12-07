@@ -1,0 +1,26 @@
+[settings]
+# Fail instead of silently updating mise.lock when versions drift,
+# so every clone resolves to exactly what's pinned.
+lockfile = true
+# Re-verify provenance (signatures / SLSA / GitHub attestations) on every install
+# rather than trusting the recorded lockfile entry alone.
+locked_verify_provenance = true
+# Don't pick up a release until it has been public for a week, so a compromised
+# publish has time to be caught and pulled.
+minimum_release_age = "7d"
+lockfile_platforms = ["macos-arm64", "linux-x64"]
+node.verify = true
+node.gpg_verify = true
+
+[tools]
+# Only runs the local dev server (scripts/serve.mjs). The app itself is one HTML
+# page that loads Three.js and MediaPipe from jsDelivr, so there's nothing to build.
+node = "26.13.1"
+
+[tasks.dev]
+description = "Serve the app on http://localhost:5173 (camera access needs localhost or https)"
+run = "node scripts/serve.mjs"
+
+[tasks.open]
+description = "Start the dev server and open the app in the default browser"
+run = "(sleep 1 && open http://localhost:${PORT:-5173}) & node scripts/serve.mjs"

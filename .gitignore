@@ -1,0 +1,6 @@
+# Session recordings saved while testing
+*.webm
+*.mp4
+.DS_Store
+.idea/
+.vscode/
