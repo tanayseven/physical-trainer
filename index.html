@@ -21,6 +21,8 @@ h1{font:700 28px/1 'Barlow Condensed',sans-serif;margin:0 14px 0 0}
 .seg{display:flex;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
 .seg button{background:none;border:0;color:var(--mute);padding:8px 14px;border-radius:7px;font:600 14px Inter,sans-serif;cursor:pointer}
 .seg button.on{background:var(--acc);color:#111}
+.seg .grp{align-self:center;padding:0 6px 0 10px;color:var(--mute);font:600 10px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.seg .grp:not(:first-child){border-left:1px solid var(--line);margin-left:4px}
 .btn{background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:9px 14px;border-radius:10px;font:600 14px Inter,sans-serif;cursor:pointer;min-height:40px}
 .btn:hover{border-color:#3a4a60}.btn.primary{background:var(--acc);color:#111;border-color:var(--acc)}
 .btn.live{background:var(--bad);border-color:var(--bad);color:#fff}
@@ -173,6 +175,7 @@ new ResizeObserver(resize).observe(stage); resize();
 const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
 const len = v => Math.hypot(v.x, v.y, v.z) || 1;
+const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) || 1e-3;   // distance across the floor
 const clamp1 = x => Math.max(-1, Math.min(1, x));
 const DEG = 180 / Math.PI;
 function ang(a, b, c) { const u = sub(a, b), v = sub(c, b); return Math.acos(clamp1((u.x * v.x + u.y * v.y + u.z * v.z) / (len(u) * len(v)))) * DEG; }
@@ -190,7 +193,8 @@ const EX = {
       if (a < 140 && lean > 45) f.push({ msg: 'Chest up, you\'re folding forward', j: [11, 12, 23, 24] });
       if (a < 125) { const kw = Math.abs(w[25].x - w[26].x), aw = Math.abs(w[27].x - w[28].x);
         if (aw > .12 && kw < .75 * aw) f.push({ msg: 'Push your knees out over your toes', j: [25, 26] }); }
-      if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
+      if (st.phase === 'reset') { if (a > 165) st.phase = 'up'; }
+      else if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
       else if (st.phase === 'down') { st.ext = Math.min(st.ext, a);
         if (a > 165) { st.phase = 'up'; st.ext <= 100 ? rep(true, `Good depth, ${Math.round(st.ext)}°`) : rep(false, 'Go deeper, rep not counted'); } }
       return { a, f };
@@ -203,13 +207,14 @@ const EX = {
       const a = ang(w[s], w[e], w[wr]), body = ang(w[s], w[h], w[an]), f = [];
       if (body < 155) { const line = (w[s].y + w[an].y) / 2;
         f.push({ msg: w[h].y < line ? 'Lower your hips, keep one straight line' : 'Hips sagging, brace your core', j: [h] }); }
-      if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
+      if (st.phase === 'reset') { if (a > 155) st.phase = 'up'; }
+      else if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
       else if (st.phase === 'down') { st.ext = Math.min(st.ext, a);
         if (a > 155) { st.phase = 'up'; st.ext <= 95 ? rep(true, `Chest low, ${Math.round(st.ext)}°`) : rep(false, 'Lower your chest further, not counted'); } }
       return { a, f };
     } },
-  curl: { name: 'Bicep curl', label: 'Elbow angle (working arm)', lo: 20, hi: 180, marks: [50, 150], key: [13, 14, 15, 16],
-    hint: 'Up below 50°, down above 150°', tip: 'Face the camera with your upper body and hips in frame. Each arm counts separately.',
+  curl: { name: 'Bicep curl', sides: true, label: 'Elbow angle (working arm)', lo: 20, hi: 180, marks: [50, 150], key: [13, 14, 15, 16],
+    hint: 'Up below 50°, down above 150°', tip: 'Face the camera with your whole body in frame, feet included. Each arm counts separately.',
     run(w, v) {
       const f = []; let show = null;
       for (const [k, s, e, wr] of [['L', 11, 13, 15], ['R', 12, 14, 16]]) {
@@ -217,7 +222,8 @@ const EX = {
         const a = ang(w[s], w[e], w[wr]), arm = st[k];
         show = show === null ? a : Math.min(show, a);
         if (a < 120 && fromDown(sub(w[e], w[s])) > 35) f.push({ msg: 'Keep your elbows pinned to your sides', j: [e] });
-        if (arm.phase === 'down' && a < 110) { arm.phase = 'up'; arm.ext = a; }
+        if (arm.phase === 'reset') { if (a > 150) arm.phase = 'down'; }
+        else if (arm.phase === 'down' && a < 110) { arm.phase = 'up'; arm.ext = a; }
         else if (arm.phase === 'up') { arm.ext = Math.min(arm.ext, a);
           if (a > 150) { arm.phase = 'down'; const side = k === 'L' ? 'Left' : 'Right';
             arm.ext <= 50 ? rep(true, `${side} arm, full curl`, k) : rep(false, `${side} arm: curl all the way up`, k); } }
@@ -225,28 +231,157 @@ const EX = {
       return { a: show, f };
     } },
   press: { name: 'Shoulder press', label: 'Elbow angle', lo: 40, hi: 180, marks: [100, 160], key: [13, 14, 15, 16],
-    hint: 'Lock out above 160°', tip: 'Face the camera and leave room above your head for the lockout.',
+    hint: 'Lock out above 160°', tip: 'Face the camera with your whole body in frame and room above your head for the lockout.',
     run(w) {
       const a = (ang(w[11], w[13], w[15]) + ang(w[12], w[14], w[16])) / 2, f = [];
       const overhead = w[15].y < w[0].y && w[16].y < w[0].y;
       if (a > 120 && fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))) > 15) f.push({ msg: 'Brace your core, don\'t lean back', j: [11, 12, 23, 24] });
-      if (st.phase === 'top' && a < 100) st.phase = 'down';
+      if ((st.phase === 'top' || st.phase === 'reset') && a < 100) st.phase = 'down';
       else if (st.phase === 'down' && a > 115) st.phase = 'rising';
       else if (st.phase === 'rising') {
         if (a > 160 && overhead) { st.phase = 'top'; rep(true, 'Full lockout'); }
         else if (a < 100) { st.phase = 'down'; rep(false, 'Press all the way overhead, not counted'); } }
       return { a, f };
     } },
+  lunge: { name: 'Lunge', label: 'Front knee angle', lo: 60, hi: 180, marks: [100, 160], key: [23, 24, 25, 26, 27, 28],
+    hint: 'Below 100° counts', tip: 'Stand side-on to the camera with your whole body in frame, room to step forward.',
+    run(w) {
+      const a = Math.min(ang(w[23], w[25], w[27]), ang(w[24], w[26], w[28])), f = [];
+      if (a < 130 && fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))) > 25) f.push({ msg: 'Keep your torso upright', j: [11, 12, 23, 24] });
+      if (st.phase === 'reset') { if (a > 160) st.phase = 'up'; }
+      else if (st.phase === 'up' && a < 140) { st.phase = 'down'; st.ext = a; }
+      else if (st.phase === 'down') { st.ext = Math.min(st.ext, a);
+        if (a > 160) { st.phase = 'up'; st.ext <= 100 ? rep(true, `Good lunge, ${Math.round(st.ext)}°`) : rep(false, 'Drop lower, not counted'); } }
+      return { a, f };
+    } },
+  rdl: { name: 'Romanian deadlift', label: 'Hip angle', lo: 60, hi: 180, marks: [110, 165], key: [11, 12, 23, 24, 25, 26],
+    hint: 'Hinge below 110°', tip: 'Stand side-on to the camera with your whole body in frame. Push your hips back, legs nearly straight.',
+    run(w) {
+      const a = (ang(w[11], w[23], w[25]) + ang(w[12], w[24], w[26])) / 2, f = [];
+      const knee = (ang(w[23], w[25], w[27]) + ang(w[24], w[26], w[28])) / 2;
+      if (a < 140 && knee < 130) f.push({ msg: 'Hips back, don\'t squat it down', j: [25, 26] });
+      if (st.phase === 'reset') { if (a > 165) st.phase = 'up'; }
+      else if (st.phase === 'up' && a < 145) { st.phase = 'down'; st.ext = a; }
+      else if (st.phase === 'down') { st.ext = Math.min(st.ext, a);
+        if (a > 165) { st.phase = 'up'; st.ext <= 110 ? rep(true, `Good hinge, ${Math.round(st.ext)}°`) : rep(false, 'Hinge further, not counted'); } }
+      return { a, f };
+    } },
+  row: { name: 'Bent-over row', label: 'Elbow angle (working arm)', lo: 40, hi: 180, marks: [90, 150], key: [11, 12, 13, 14, 15, 16],
+    hint: 'Below 90° counts', tip: 'Stand side-on to the camera with your whole body in frame. Hinge forward, then pull your elbows back.',
+    run(w) {
+      const a = Math.min(ang(w[11], w[13], w[15]), ang(w[12], w[14], w[16])), f = [];
+      const lean = fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24])));
+      if (a < 140 && lean < 30) f.push({ msg: 'Stay hinged forward, chest toward the floor', j: [11, 12, 23, 24] });
+      if (st.phase === 'reset') { if (a > 150) st.phase = 'down'; }
+      else if (st.phase === 'down' && a < 120) { st.phase = 'up'; st.ext = a; st.lean = lean; }
+      else if (st.phase === 'up') { st.ext = Math.min(st.ext, a); st.lean = Math.min(st.lean, lean);
+        if (a > 150) { st.phase = 'down';
+          if (st.lean < 30) rep(false, 'Stay bent over, not counted');
+          else st.ext <= 90 ? rep(true, `Good row, ${Math.round(st.ext)}°`) : rep(false, 'Pull your elbows higher, not counted'); } }
+      return { a, f };
+    } },
+  raise: { name: 'Lateral raise', label: 'Arm angle from your side', lo: 0, hi: 120, marks: [25, 80], key: [11, 12, 13, 14, 15, 16],
+    hint: 'Above 80° counts', tip: 'Face the camera with your whole body in frame. Raise both arms out to the side.',
+    run(w) {
+      const a = (fromDown(sub(w[13], w[11])) + fromDown(sub(w[14], w[12]))) / 2, f = [];
+      const elbow = Math.min(ang(w[11], w[13], w[15]), ang(w[12], w[14], w[16]));
+      if (a > 45 && elbow < 140) f.push({ msg: 'Keep your arms nearly straight', j: [13, 14] });
+      if (a > 110) f.push({ msg: 'Stop at shoulder height', j: [13, 14] });
+      if (fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))) > 15) f.push({ msg: 'Don\'t swing, keep your torso still', j: [11, 12, 23, 24] });
+      if (st.phase === 'reset') { if (a < 25) st.phase = 'down'; }
+      else if (st.phase === 'down' && a > 45) { st.phase = 'up'; st.ext = a; }
+      else if (st.phase === 'up') { st.ext = Math.max(st.ext, a);
+        if (a < 25) { st.phase = 'down'; st.ext >= 80 ? rep(true, 'Shoulder height, good raise') : rep(false, 'Raise to shoulder height, not counted'); } }
+      return { a, f };
+    } },
+  bridge: { name: 'Glute bridge', label: 'Hip angle', lo: 100, hi: 190, marks: [145, 165], key: [11, 12, 23, 24, 25, 26],
+    hint: 'Above 165° counts', tip: 'Lie on your back, knees bent, side-on to a camera at floor height, whole body in frame.',
+    run(w) {
+      const a = (ang(w[11], w[23], w[25]) + ang(w[12], w[24], w[26])) / 2, f = [];
+      const knee = (ang(w[23], w[25], w[27]) + ang(w[24], w[26], w[28])) / 2;
+      if (a > 155 && knee > 115) f.push({ msg: 'Bring your heels closer to your hips', j: [27, 28] });
+      if (st.phase === 'reset') { if (a < 145) st.phase = 'down'; }
+      else if (st.phase === 'down' && a > 155) { st.phase = 'up'; st.ext = a; }
+      else if (st.phase === 'up') { st.ext = Math.max(st.ext, a);
+        if (a < 145) { st.phase = 'down'; st.ext >= 165 ? rep(true, 'Hips fully up, good bridge') : rep(false, 'Squeeze your hips higher, not counted'); } }
+      return { a, f };
+    } },
+
+  /* ---- cardio: fast, so each counts on a simple, forgiving cycle and the HUD shows pace ---- */
+  jacks: { name: 'Jumping jacks', group: 'cardio', label: 'Arm angle from your side', lo: 0, hi: 180, marks: [40, 140], key: [13, 14, 15, 16, 27, 28],
+    hint: 'Hands overhead, feet wide', tip: 'Face the camera with your whole body in frame and room above your head.',
+    run(w) {
+      const a = (fromDown(sub(w[15], w[11])) + fromDown(sub(w[16], w[12]))) / 2, f = [];
+      const spread = hdist(w[27], w[28]) / hdist(w[23], w[24]);   // feet apart, in hip widths
+      if (a > 120 && spread < 1.3) f.push({ msg: 'Jump your feet out wide', j: [27, 28] });
+      if (st.phase === 'reset') { if (a < 40) st.phase = 'in'; }
+      else if (st.phase === 'in' && a > 100) { st.phase = 'out'; st.ext = a; st.spread = spread; }
+      else if (st.phase === 'out') { st.ext = Math.max(st.ext, a); st.spread = Math.max(st.spread, spread);
+        if (a < 40) { st.phase = 'in';
+          if (st.ext < 140) rep(false, 'Hands all the way overhead, not counted');
+          else if (st.spread < 1.6) rep(false, 'Feet wider, not counted');
+          else rep(true, 'Good jack'); } }
+      return { a, f };
+    } },
+  knees: { name: 'High knees', group: 'cardio', sides: true, label: 'Thigh lift (higher leg)', lo: 0, hi: 120, marks: [25, 70], key: [23, 24, 25, 26],
+    hint: 'Thigh near level counts', tip: 'Face the camera, or stand at 45° to it, with your whole body in frame. Each knee counts.',
+    run(w) {
+      const f = []; let show = 0;
+      if (fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))) > 20) f.push({ msg: 'Stand tall, don\'t lean back', j: [11, 12, 23, 24] });
+      for (const [k, h, kn] of [['L', 23, 25], ['R', 24, 26]]) {
+        const a = fromDown(sub(w[kn], w[h])), leg = st[k]; show = Math.max(show, a);
+        if (leg.phase === 'reset') { if (a < 25) leg.phase = 'down'; }
+        else if (leg.phase === 'down' && a > 45) { leg.phase = 'up'; leg.ext = a; }
+        else if (leg.phase === 'up') { leg.ext = Math.max(leg.ext, a);
+          if (a < 25) { leg.phase = 'down'; const side = k === 'L' ? 'Left' : 'Right';
+            leg.ext >= 70 ? rep(true, `${side} knee up`, k) : rep(false, `${side} knee higher`, k); } }
+      }
+      return { a: show, f };
+    } },
+  burpee: { name: 'Burpees', group: 'cardio', label: 'Torso angle from upright', lo: 0, hi: 100, marks: [30, 60], key: [11, 12, 23, 24, 27, 28],
+    hint: 'Down to a plank, back up tall', tip: 'Stand side-on to the camera with your whole body in frame and room to kick back.',
+    run(w) {
+      const a = fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))), f = [];
+      const body = (ang(w[11], w[23], w[27]) + ang(w[12], w[24], w[28])) / 2;   // shoulder-hip-ankle line
+      const hip = (ang(w[11], w[23], w[25]) + ang(w[12], w[24], w[26])) / 2;
+      if (st.phase === 'reset') { if (a < 30 && hip > 160) st.phase = 'up'; }
+      else if (st.phase === 'up' && a > 60) { st.phase = 'down'; st.plank = false; }
+      else if (st.phase === 'down') {
+        if (a > 60 && body > 150) st.plank = true;
+        if (a < 30 && hip > 160) { st.phase = 'up';
+          st.plank ? rep(true, 'Good burpee') : rep(false, 'Kick back to a straight plank, not counted'); } }
+      if (st.phase === 'down' && a > 60 && body < 140) f.push({ msg: 'Straighten out into a plank', j: [23, 24] });
+      return { a, f };
+    } },
+  climber: { name: 'Mountain climbers', group: 'cardio', sides: true, label: 'Hip angle (driving leg)', lo: 40, hi: 180, marks: [100, 150], key: [23, 24, 25, 26],
+    hint: 'Knee to chest, below 100°', tip: 'Get in a plank side-on to a camera at floor height, whole body in frame. Each knee counts.',
+    run(w) {
+      const f = []; let show = 180;
+      const plank = fromUp(sub(mid(w[11], w[12]), mid(w[23], w[24]))) > 50;
+      if (!plank) f.push({ msg: 'Get into a plank, hands under your shoulders', j: [11, 12, 23, 24] });
+      for (const [k, s, h, kn] of [['L', 11, 23, 25], ['R', 12, 24, 26]]) {
+        const a = ang(w[s], w[h], w[kn]), leg = st[k]; show = Math.min(show, a);
+        if (!plank) { leg.phase = 'reset'; continue; }   // only count from a plank
+        if (leg.phase === 'reset') { if (a > 150) leg.phase = 'down'; }
+        else if (leg.phase === 'down' && a < 130) { leg.phase = 'up'; leg.ext = a; }
+        else if (leg.phase === 'up') { leg.ext = Math.min(leg.ext, a);
+          if (a > 150) { leg.phase = 'down'; const side = k === 'L' ? 'Left' : 'Right';
+            leg.ext <= 100 ? rep(true, `${side} knee drive`, k) : rep(false, `${side} knee further in`, k); } }
+      }
+      return { a: show, f };
+    } },
 };
-const INIT = { squat: 'up', pushup: 'up', curl: 'up', press: 'top' };
+const INIT = { squat: 'up', pushup: 'up', curl: 'up', press: 'top', lunge: 'up', rdl: 'up', row: 'down', raise: 'down', bridge: 'down',
+  jacks: 'in', knees: 'up', burpee: 'up', climber: 'up' };
 let cur = 'squat';
 
 /* ---------------- UI ---------------- */
-$('exSeg').innerHTML = Object.entries(EX).map(([k, e]) => `<button data-k="${k}">${e.name}</button>`).join('');
+$('exSeg').innerHTML = ['strength', 'cardio'].map(g => `<span class="grp">${g}</span>` + Object.entries(EX)
+  .filter(([, e]) => (e.group ?? 'strength') === g).map(([k, e]) => `<button data-k="${k}">${e.name}</button>`).join('')).join('');
 $('exSeg').onclick = e => { const k = e.target.dataset.k; if (k) selectEx(k); };
 let t0 = null, flashUntil = 0, flashTxt = '', flashKind = '', faults = [], log = [];
 function resetState() {
-  st = { reps: 0, bad: 0, phase: INIT[cur], ext: 0, L: { phase: 'down', ext: 0, n: 0 }, R: { phase: 'down', ext: 0, n: 0 } };
+  st = { reps: 0, bad: 0, phase: INIT[cur], ext: 0, times: [], L: { phase: 'down', ext: 0, n: 0 }, R: { phase: 'down', ext: 0, n: 0 } };
   log = []; renderLog(); renderStats(); t0 = running ? performance.now() : null;
 }
 function selectEx(k) {
@@ -256,9 +391,14 @@ function selectEx(k) {
   e.marks.forEach((m, i) => $('m' + (i + 1)).style.left = ((m - e.lo) / (e.hi - e.lo) * 100) + '%');
   resetState();
 }
+const PACE_WINDOW = 30000;
 function renderStats() {
   $('reps').textContent = st.reps; $('sGood').textContent = st.reps; $('sBad').textContent = st.bad;
-  $('hudSub').textContent = cur === 'curl' ? `Bicep curl · left ${st.L.n} · right ${st.R.n}` : `${EX[cur].name} · good reps`;
+  const e = EX[cur], now = performance.now();
+  let sub2 = e.sides ? `${e.name} · left ${st.L.n} · right ${st.R.n}` : `${e.name} · good reps`;
+  if (e.group === 'cardio') { const n = st.times.filter(t => now - t < PACE_WINDOW).length;   // good reps in the last 30 s
+    sub2 += n >= 2 ? ` · ${Math.round(n * 60000 / PACE_WINDOW)}/min` : ''; }
+  $('hudSub').textContent = sub2;
 }
 function renderLog() {
   $('log').innerHTML = log.length ? log.slice(0, 30).map(l => `<li><span class="${l.ok ? 'ok' : 'no'}">${l.ok ? '✓' : '✗'}</span>${l.msg}<i>${l.t}</i></li>`).join('')
@@ -266,7 +406,7 @@ function renderLog() {
 }
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function rep(ok, msg, side) {
-  if (ok) { st.reps++; if (side) st[side].n++; const r = $('reps'); r.classList.add('pop'); setTimeout(() => r.classList.remove('pop'), 180); say(String(st.reps), true); }
+  if (ok) { st.reps++; st.times.push(performance.now()); if (st.times.length > 200) st.times.shift(); if (side) st[side].n++; const r = $('reps'); r.classList.add('pop'); setTimeout(() => r.classList.remove('pop'), 180); say(String(st.reps), true); }
   else { st.bad++; say(msg.split(',')[0], true); }
   flashTxt = msg; flashKind = ok ? 'good' : 'bad'; flashUntil = performance.now() + 1600;
   log.unshift({ ok, msg, t: t0 ? fmt((performance.now() - t0) / 1000) : '' }); renderLog(); renderStats();
@@ -288,7 +428,7 @@ function gauge(a) {
   if (a == null) { $('gval').textContent = '–'; $('gfill').style.width = '0'; return; }
   $('gval').textContent = Math.round(a) + '°';
   $('gfill').style.width = Math.max(0, Math.min(100, (a - e.lo) / (e.hi - e.lo) * 100)) + '%';
-  $('phase').textContent = cur === 'curl' ? `L ${st.L.phase} · R ${st.R.phase}` : st.phase;
+  $('phase').textContent = e.sides ? `L ${st.L.phase} · R ${st.R.phase}` : st.phase;
 }
 
 /* ---------------- pose processing ---------------- */
@@ -315,16 +455,35 @@ function update3D(w, f) {
   shadow.position.set(hip.x, .002, hip.z);
   setSkel(true);
 }
+// Reps only count while the whole body is in frame: the nose, shoulders, elbows, wrists,
+// hips, knees and ankles must all sit inside the image, and the detector must clearly see
+// the nose and at least one of each left/right pair (side-on, your far side is hidden).
+const FULL_BODY = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+const PAIRS = [[11, 12], [13, 14], [15, 16], [23, 24], [25, 26], [27, 28]];
+const VIS_MIN = .5, HIDE_GRACE = 300;   // ms out of frame before the rep in progress is dropped
+let hiddenSince = null;
+const inFrame = (lm, vis) => FULL_BODY.every(i => lm[i].x >= 0 && lm[i].x <= 1 && lm[i].y >= 0 && lm[i].y <= 1)
+  && vis[0] >= VIS_MIN && PAIRS.every(([l, r]) => Math.max(vis[l], vis[r]) >= VIS_MIN);
+// Drop the rep in progress: counting resumes once you're back at the start position.
+function pauseReps() { st.phase = 'reset'; st.L.phase = st.R.phase = 'reset'; }
 function process(r) {
   octx.clearRect(0, 0, over.width, over.height);
-  if (!r.landmarks.length) { sm = null; faults = []; setSkel(false); gauge(null); $('msg').textContent = 'Step into frame, whole body visible'; $('msg').className = ''; return; }
+  if (!r.landmarks.length) { pauseReps(); hiddenSince = null; sm = null; faults = []; setSkel(false); gauge(null); $('msg').textContent = 'Step into frame, whole body visible'; $('msg').className = ''; return; }
   const lm = r.landmarks[0];
   draw2d.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, { color: '#4cc9f0', lineWidth: 3 });
   draw2d.drawLandmarks(lm, { color: '#c8f550', radius: 3, lineWidth: 1 });
   const vis = lm.map(p => p.visibility ?? 1);
   const w = smooth(r.worldLandmarks[0]);
+  if (!inFrame(lm, vis)) {
+    const now = performance.now(); hiddenSince ??= now;
+    if (now - hiddenSince > HIDE_GRACE) pauseReps();
+    faults = []; update3D(w, []); gauge(null);
+    $('msg').textContent = 'Get your whole body in frame, reps paused'; $('msg').className = 'bad'; return;
+  }
+  hiddenSince = null;
   const { a, f } = EX[cur].run(w, vis);
   faults = f; update3D(w, f); gauge(a); setMsg();
+  if (EX[cur].group === 'cardio') renderStats();
 }
 
 /* ---------------- recording (3D view + camera inset + HUD) ---------------- */
