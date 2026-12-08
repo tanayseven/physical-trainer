@@ -1,0 +1,100 @@
+name: Android build
+run-name: Android build ${{ inputs.tag || github.ref_name }}
+
+# The Android app, Capacitor's web view around the page, as an APK attached to the
+# release for a date tag: YYYY.MM.DD, or YYYY.MM.DD.N for the Nth release that day. The
+# build rejects any other shape of tag. It runs when a date tag's pushed, and the nightly
+# release tag workflow calls it for the tag it's just made, as tags pushed by a workflow
+# don't start others. Run by hand, it builds and releases the date tag it's given, or
+# without one builds the branch it's run on, versioned dev, and keeps the APK with the
+# run to try out. A pull request that changes the Android app builds it the same way
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A date tag to build and release, or empty to try out the branch's build
+        required: false
+        type: string
+  push:
+    tags:
+      - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'
+      - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9]*'
+  workflow_call:
+    inputs:
+      tag:
+        description: The date tag to build and release
+        required: true
+        type: string
+
+permissions:
+  contents: write # This is required to create the release and attach the APK to it
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The tag it was called or run with, or the one that was pushed, or none
+  TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+  # Every one of mise's protections, which it only takes from the environment
+  MISE_PARANOID: 1
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout the tag, or the branch it's run on
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
+
+      # Node and Java, as locked in mise.lock: only these, not the desktop apps' tools
+      - name: Setup tools with mise
+        uses: jdx/mise-action@v5
+        with:
+          install_args: node java
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The runner comes with the Android SDK, and Gradle fetches any part of it the build
+      # needs that's missing. The tag versions the app. It's debug-signed, so it installs
+      # from the file without a store
+      - name: Build the APK
+        env:
+          RELEASE_TAG: ${{ env.TAG }}
+        run: |
+          npm run android:build
+          cp android/app/build/outputs/apk/debug/app-debug.apk "form-coach-3d-${TAG:-dev}-android.apk"
+
+      - name: Keep the APK with the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: form-coach-3d-*-android.apk
+          if-no-files-found: error
+
+      # The other builds attach their files to the same release, so whichever gets there
+      # first makes it, and the others add to it
+      - name: Attach the APK to a release for the tag
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes || true
+          fi
+          gh release upload "$TAG" "form-coach-3d-$TAG-android.apk" --clobber

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Form Coach 3D
+Comment=Live workout coaching with a 3D pose skeleton
+Exec=form-coach-3d
+Icon=form-coach-3d
+Terminal=false
+Categories=Sports;Utility;
+StartupWMClass=form-coach-3d

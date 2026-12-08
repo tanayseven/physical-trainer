@@ -1,0 +1,51 @@
+# The Linux app's packages, made by nfpm from the app desktop/package.sh builds:
+# a .deb for Debian and Ubuntu, an .rpm for Fedora and openSUSE, and a package for Arch
+# Linux. Paths are from the repository's root; VERSION is the release's date tag
+name: form-coach-3d
+arch: amd64
+platform: linux
+version: ${VERSION}
+# Date tags aren't semantic versions, and each packager takes them as they are
+version_schema: none
+release: 1
+section: misc
+priority: optional
+maintainer: Tanay PrabhuDesai <contact@tanay.tech>
+vendor: Tanay PrabhuDesai
+homepage: https://github.com/tanayseven/physical-trainer
+description: |-
+  Live workout coaching with a 3D pose skeleton.
+  Point your webcam at yourself, pick a strength or cardio exercise and start moving: a
+  3D skeleton mirrors you, counts your reps and tells you when your form slips.
+
+contents:
+  - src: desktop/build/bin/form-coach-3d
+    dst: /usr/bin/form-coach-3d
+    file_info:
+      mode: 0755
+  - src: desktop/packaging/form-coach-3d.desktop
+    dst: /usr/share/applications/form-coach-3d.desktop
+  - src: desktop/build/appicon.png
+    dst: /usr/share/pixmaps/form-coach-3d.png
+
+# The app shows itself in the system's GTK and WebKitGTK 4.1, named as each family of
+# distribution names them. The camera goes through GStreamer, whose plugins for it most
+# desktops already have
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0t64 | libgtk-3-0
+      - libwebkit2gtk-4.1-0
+    recommends:
+      - gstreamer1.0-plugins-good
+  rpm:
+    depends:
+      - gtk3
+      - webkit2gtk4.1
+    recommends:
+      - gstreamer1-plugins-good
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1
+      - gst-plugins-good

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Form Coach 3D",
+  "outputfilename": "form-coach-3d",
+  "frontend:dir": "..",
+  "frontend:install": "npm ci",
+  "frontend:build": "npm run build:desktop",
+  "wailsjsdir": "./frontend/wailsjs",
+  "author": {
+    "name": "Tanay PrabhuDesai"
+  },
+  "info": {
+    "companyName": "Tanay PrabhuDesai",
+    "productName": "Form Coach 3D",
+    "productVersion": "0.0.0",
+    "copyright": "Copyright © Tanay PrabhuDesai",
+    "comments": "Live workout coaching with a 3D pose skeleton"
+  }
+}

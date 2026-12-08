@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The app icon: the 3D view's skeleton, arms raised, in its colours -->
+  <rect width="1024" height="1024" rx="224" fill="#0d1117"/>
+  <g transform="translate(512 530) scale(.8) translate(-512 -530)">
+  <g stroke="#4cc9f0" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="512" cy="250" r="62"/>
+    <path d="M300 180 L340 300 L430 380 L594 380 L684 300 L724 180"/>
+    <path d="M430 380 L450 600 L574 600 L594 380"/>
+    <path d="M450 600 L400 740 L380 880 M574 600 L624 740 L644 880"/>
+  </g>
+  <g fill="#c8f550">
+    <circle cx="300" cy="180" r="28"/><circle cx="340" cy="300" r="28"/><circle cx="430" cy="380" r="28"/>
+    <circle cx="594" cy="380" r="28"/><circle cx="684" cy="300" r="28"/><circle cx="724" cy="180" r="28"/>
+    <circle cx="450" cy="600" r="28"/><circle cx="574" cy="600" r="28"/><circle cx="400" cy="740" r="28"/>
+    <circle cx="624" cy="740" r="28"/><circle cx="380" cy="880" r="28"/><circle cx="644" cy="880" r="28"/>
+  </g>
+  </g>
+</svg>

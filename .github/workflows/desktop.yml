@@ -1,0 +1,179 @@
+name: Desktop build
+run-name: Desktop build ${{ inputs.tag || github.ref_name }}
+
+# The desktop apps for Linux, Windows and macOS, built with Wails around each system's
+# web view, packaged and attached to the release for a date tag: YYYY.MM.DD, or
+# YYYY.MM.DD.N for the Nth release that day. The build rejects any other shape of tag.
+# Like the Android build, it runs when a date tag's pushed, and the nightly release tag
+# workflow calls it for the tag it's just made, as tags pushed by a workflow don't
+# start others. Run by hand from the Actions tab, it builds and releases the date tag
+# it's given, or without one builds the branch it's run on, versioned dev, and keeps
+# the packages with the run instead of releasing them, to try the builds out. A pull
+# request that changes what goes into the desktop apps builds them the same way, so an
+# update that breaks them, such as a Wails or Go one, fails its pull request rather than
+# the nightly release
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'mise.toml'
+      - 'mise.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/build.mjs'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A date tag to build and release, or empty to try out the branch's build
+        required: false
+        type: string
+  push:
+    tags:
+      - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'
+      - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9]*'
+  workflow_call:
+    inputs:
+      tag:
+        description: The date tag to build and release
+        required: true
+        type: string
+
+permissions:
+  contents: write # This is required to create the release and attach the packages to it
+
+# A newer push to the same pull request replaces a build still going. Releases are never
+# cancelled
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The tag it was called or run with, or the one that was pushed, or none. When it's
+  # called, the event is the caller's, so a nightly run by hand is still a release
+  TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+  # Every one of mise's protections, which it only takes from the environment
+  MISE_PARANOID: 1
+
+jobs:
+  # Each platform's app is built on that platform: macOS apps can only be built on a
+  # Mac, and the Linux one links against the system's GTK and WebKitGTK
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A .tar.gz, and .deb, .rpm and Arch Linux packages
+          - platform: linux
+            runner: ubuntu-24.04
+            tools: node go go:github.com/wailsapp/wails/v2/cmd/wails aqua:goreleaser/nfpm
+          # An installer, and portable .zips for x64 and Arm
+          - platform: windows
+            runner: windows-latest
+            tools: node go go:github.com/wailsapp/wails/v2/cmd/wails
+          # A .dmg, and the .app in a .zip, for Intel and Apple silicon both
+          - platform: macos
+            runner: macos-latest
+            tools: node go go:github.com/wailsapp/wails/v2/cmd/wails
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout the tag, or the branch it's run on
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
+
+      # Node, Go, Wails and nfpm, as locked in mise.lock: only the ones this platform's
+      # build needs
+      - name: Setup tools with mise
+        uses: jdx/mise-action@v5
+        with:
+          install_args: ${{ matrix.tools }}
+
+      # What the Linux app's built against: GTK and WebKitGTK 4.1
+      - name: Install GTK and WebKitGTK
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      # What the Windows installer's made with, if the runner doesn't have it
+      - name: Install NSIS
+        if: matrix.platform == 'windows'
+        run: |
+          if ! command -v makensis >/dev/null; then
+            choco install nsis --version=3.11 -y --no-progress
+          fi
+          echo "C:/Program Files (x86)/NSIS" >> "$GITHUB_PATH"
+
+      # The Developer ID certificate the macOS app's signed with, from the
+      # APPLE_CERTIFICATE secret (a .p12, as base64) and its password, put in a keychain
+      # of its own for this run. Without it, the app's signed ad hoc
+      - name: Import the macOS signing certificate
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No signing certificate, so the app will be signed ad hoc"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The macOS app's signed with the Developer ID that APPLE_SIGNING_IDENTITY names
+      # and notarized with APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD, when they're
+      # set as secrets, which only the macOS build is given
+      - name: Build and package the app
+        env:
+          RELEASE_TAG: ${{ env.TAG }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ matrix.platform == 'macos' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'macos' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ matrix.platform == 'macos' && secrets.APPLE_APP_PASSWORD || '' }}
+        run: desktop/package.sh ${{ matrix.platform }}
+
+      - name: Keep the packages for the release
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: desktop/dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: inputs.tag || github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Gather every platform's packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: packages
+          merge-multiple: true
+
+      # The Android and web builds attach their files to the same release, so whichever
+      # gets there first makes it, and the others add to it
+      - name: Attach the packages to a release for the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes || true
+          fi
+          gh release upload "$TAG" packages/* --clobber

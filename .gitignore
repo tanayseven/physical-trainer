@@ -4,3 +4,18 @@
 .DS_Store
 .idea/
 .vscode/
+
+node_modules/
+# The app copied out to be wrapped, by npm run build
+dist/
+# The desktop app's build: the page built into it, the bindings Wails generates, the
+# apps and packages, and the platform files Wails makes afresh on every build
+desktop/frontend/
+desktop/build/bin/
+desktop/dist/
+desktop/build/windows/
+desktop/build/darwin/*
+# Except the macOS app's details and entitlements, which carry its camera permission
+!desktop/build/darwin/Info.plist
+!desktop/build/darwin/entitlements.plist
+desktop/wails.json.orig

@@ -8,14 +8,26 @@ locked_verify_provenance = true
 # Don't pick up a release until it has been public for a week, so a compromised
 # publish has time to be caught and pulled.
 minimum_release_age = "7d"
-lockfile_platforms = ["macos-arm64", "linux-x64"]
+# The CI runners' platforms (Linux, Windows, macOS on Apple silicon), which are also
+# what's used locally
+lockfile_platforms = ["macos-arm64", "linux-x64", "windows-x64"]
 node.verify = true
 node.gpg_verify = true
+# asdf's plugins run shell scripts from their repositories as they install
+disable_backends = ["asdf"]
 
 [tools]
-# Only runs the local dev server (scripts/serve.mjs). The app itself is one HTML
-# page that loads Three.js and MediaPipe from jsDelivr, so there's nothing to build.
+# Runs the local dev server (scripts/serve.mjs) and Capacitor's CLI, which needs Node 22
+# or newer. The app itself is one HTML page that loads Three.js and MediaPipe from
+# jsDelivr, so there's nothing to build.
 node = "26.13.1"
+# For Gradle's Android build (.github/workflows/android.yml)
+java = "temurin-21.0.13+9.0.LTS"
+# The desktop apps for Windows, macOS and Linux: Go, Wails, which builds them around
+# the system's web view, and nfpm, which packages the Linux one (desktop.yml)
+go = "1.27.4"
+"go:github.com/wailsapp/wails/v2/cmd/wails" = "v2.17.1"
+"aqua:goreleaser/nfpm" = "2.49.0"
 
 [tasks.dev]
 description = "Serve the app on http://localhost:5173 (camera access needs localhost or https)"
@@ -24,3 +36,14 @@ run = "node scripts/serve.mjs"
 [tasks.open]
 description = "Start the dev server and open the app in the default browser"
 run = "(sleep 1 && open http://localhost:${PORT:-5173}) & node scripts/serve.mjs"
+
+[tasks."generate:icons"]
+description = "Render the Android and desktop apps' icons from assets/icon.svg, in every size"
+run = [
+  "rsvg-convert -w 1024 -h 1024 assets/icon.svg -o assets/icon-only.png",
+  "rsvg-convert -w 1024 -h 1024 assets/icon-foreground.svg -o assets/icon-foreground.png",
+  "rsvg-convert -w 1024 -h 1024 assets/icon-background.svg -o assets/icon-background.png",
+  "npx capacitor-assets generate --android --iconBackgroundColor '#0d1117' --splashBackgroundColor '#0d1117'",
+  # Wails makes the desktop apps' icons in every size from this one
+  "cp assets/icon-only.png desktop/build/appicon.png",
+]

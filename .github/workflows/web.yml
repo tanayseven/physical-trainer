@@ -1,0 +1,62 @@
+name: Web bundle
+run-name: Web bundle ${{ inputs.tag || github.ref_name }}
+
+# The app as a zip of static files, to serve from anywhere over https (browsers only
+# give the camera to https pages and localhost), attached to the release for a date tag.
+# Like the other builds, it runs when a date tag's pushed, and the nightly release tag
+# workflow calls it for the tag it's just made
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The date tag to build and release again, such as 2026.12.08
+        required: true
+        type: string
+  push:
+    tags:
+      - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'
+      - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9]*'
+  workflow_call:
+    inputs:
+      tag:
+        description: The date tag to build and release
+        required: true
+        type: string
+
+permissions:
+  contents: write # This is required to create the release and attach the bundle to it
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  MISE_PARANOID: 1
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Setup tools with mise
+        uses: jdx/mise-action@v5
+        with:
+          install_args: node
+
+      # Nothing to install: the page loads its libraries from the internet
+      - name: Bundle the app
+        run: |
+          scripts/release/version.sh "$TAG" > /dev/null
+          npm run build
+          (cd dist && zip -qr "../form-coach-3d-$TAG-web.zip" .)
+
+      - name: Attach the bundle to a release for the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes || true
+          fi
+          gh release upload "$TAG" "form-coach-3d-$TAG-web.zip" --clobber

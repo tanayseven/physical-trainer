@@ -14,11 +14,13 @@ data ever leaves the browser.
 ## Contents
 
 - [What it coaches](#what-it-coaches)
+- [Downloads](#downloads)
 - [Setup](#setup)
 - [Running it](#running-it)
 - [Using it](#using-it)
 - [How it works](#how-it-works)
 - [Tuning and adding exercises](#tuning-and-adding-exercises)
+- [Releases](#releases)
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
 
@@ -58,13 +60,28 @@ relative to your hips and can't see you leave the floor.
 A rep that goes through the motion but misses the range (a half squat, a half curl) is
 logged as **not counted** along with the reason, so you can see exactly what to fix.
 
+## Downloads
+
+Every release on the [releases page](https://github.com/tanayseven/physical-trainer/releases)
+has the app for each platform. Each wraps the same page in the system's web view, and
+needs an internet connection to load the pose model and libraries when it starts.
+
+| Platform | File | Notes |
+| --- | --- | --- |
+| Android | `form-coach-3d-<version>-android.apk` | Allow installing from your browser or file manager. Asks for the camera when you start it. No session recording. |
+| Windows | `…-windows-x64-setup.exe`, or `…-windows-x64.zip` to run without installing (`arm64` for Arm PCs) | Not signed, so SmartScreen warns: **More info → Run anyway**. |
+| macOS | `…-macos.dmg`, or the `.app` in `…-macos.zip` | One app for Intel and Apple silicon. Unless it's notarized, open it once from **System Settings → Privacy & Security → Open Anyway**. Asks for the camera when you start it. |
+| Linux | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), or `…-linux-x64.tar.gz` | Needs GTK 3 and WebKitGTK 4.1; the camera goes through GStreamer's `plugins-good`. |
+| Web | `…-web.zip` | Static files to serve from anywhere over https. |
+
 ## Setup
 
 ### 1. Install mise
 
 Tooling is pinned with [mise](https://mise.jdx.dev). The app itself is a single
-`index.html` with no build step; `mise.toml` only pins the Node version that runs the
-local dev server.
+`index.html` with no build step. `mise.toml` pins Node, which runs the local dev server,
+and the tools the Android and desktop apps are built with (Java, Go, Wails, nfpm), at
+exact versions whose downloads are checked against `mise.lock`.
 
 ```bash
 brew install mise                   # macOS
@@ -84,13 +101,11 @@ with the project's tools on `PATH`, or prefix one-off commands with `mise exec -
 
 ```bash
 cd form-coach-3d
-mise trust      # review mise.toml first; it pins Node and defines two tasks
-mise lock       # first time only: records download URLs and checksums in mise.lock
-mise install    # Node 26.13.1, verified against mise.lock
+mise trust      # review mise.toml first; it pins the tools and defines a few tasks
+mise install    # Node only needs `mise install node`; the rest build the apps
 ```
 
-Commit `mise.lock` after the first `mise lock`, so every later install is checked
-against it.
+After changing a version in `mise.toml`, run `mise lock` and commit both files.
 
 <details>
 <summary>Prefer not to use mise?</summary>
@@ -149,7 +164,8 @@ doesn't nag). It uses the browser's built-in speech, so the voice depends on you
 ### Recording a session
 
 Click **Record session** after the camera starts, and **Stop recording** when you're
-done. The video downloads automatically: the 3D view at 1280×720, with your camera
+done. The video downloads automatically (the desktop apps ask where to save it; the
+Android app can't record): the 3D view at 1280×720, with your camera
 feed and 2D skeleton in the corner, the rep count, the current angle and messages
 burned in. It's WebM in Chrome, Edge and Firefox, and MP4 in Safari.
 
@@ -191,13 +207,20 @@ Every camera frame goes through the same pipeline:
 ### Project layout
 
 ```
-index.html          the whole app: layout, styles, 3D scene, pose pipeline, coaching
-scripts/serve.mjs   a dependency-free static server for localhost
-mise.toml           pins Node and defines the dev and open tasks
+index.html            the whole app: layout, styles, 3D scene, pose pipeline, coaching
+scripts/serve.mjs     a dependency-free static server for localhost
+scripts/build.mjs     copies the app into dist/ (or another folder) for the apps to wrap
+scripts/release/      the Android version code for a release tag
+android/              the Android app: Capacitor's project around dist/
+desktop/              the Windows, macOS and Linux app (Wails, in Go) and its packaging
+assets/               the app icon, as SVG, and the PNGs rendered from it
+.github/workflows/    the nightly release and each platform's build
+mise.toml, mise.lock  the pinned tools, and their checked downloads
 ```
 
 Three.js (0.160.0) and MediaPipe Tasks Vision (0.10.14) are loaded as ES modules from
-jsDelivr at pinned versions, so there's no `node_modules` and nothing to build.
+jsDelivr at pinned versions, so the page itself has nothing to build. `node_modules`
+only holds Capacitor, for the Android app.
 
 ## Tuning and adding exercises
 
@@ -250,6 +273,55 @@ across the floor, ignoring height. The landmark indices are listed in
 [MediaPipe's pose landmark model](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker#pose_landmarker_model):
 11/12 shoulders, 13/14 elbows, 15/16 wrists, 23/24 hips, 25/26 knees, 27/28 ankles (odd
 numbers are your left side).
+
+## Releases
+
+Releases are named after their date, `YYYY.MM.DD`, or `YYYY.MM.DD.N` for the Nth that
+day, and each is a GitHub release with every platform's build attached.
+
+- **Nightly.** At 11:30 PM IST, `nightly-tag.yml` tags `main` with the date if anything
+  that goes into the app has changed since the last release (changes only to the README,
+  the workflows or the dev server don't count), then runs the three builds for that tag.
+  Run it by hand from the Actions tab to release now.
+- **By tag.** Pushing a date tag yourself builds and releases it too.
+- **Each build** (`android.yml`, `desktop.yml`, `web.yml`) attaches its files to the tag's
+  release, making the release if it's first. Run `android.yml` or `desktop.yml` by hand
+  without a tag to build the branch as `dev` and download the result from the run,
+  without releasing it. Pull requests that change the Android or desktop apps build them
+  the same way.
+
+The Android version code is the days since 1 January 2026 times 100 plus the release's
+number that day (`scripts/release/version.sh`), so every release installs over the last.
+The APK is signed with a debug key, which is fine for installing from the file, but not
+for a store.
+
+**Signing the macOS app.** Without secrets it's signed ad hoc. To sign it with a
+Developer ID and notarize it, set these repository secrets: `APPLE_CERTIFICATE` (the
+`.p12`, as base64) and `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, and for
+notarizing `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (an app-specific
+password).
+
+### Building the apps locally
+
+```bash
+npm ci
+npm run android:build                    # needs the Android SDK; APK in android/app/build/outputs/apk/debug/
+desktop/package.sh macos                 # on a Mac; also linux (needs libgtk-3-dev and
+                                         # libwebkit2gtk-4.1-dev) or windows (needs NSIS)
+RELEASE_TAG=2026.12.08 desktop/package.sh macos   # versioned as a release
+mise run generate:icons                  # after changing assets/*.svg
+```
+
+### Camera access in the apps
+
+Each platform's web view gives the page the camera in its own way. On Android,
+Capacitor asks for the `CAMERA` permission in `AndroidManifest.xml` when the page first
+asks. On Windows, Wails allows WebView2 every permission. On macOS, WebKit asks you,
+giving the reason in `desktop/build/darwin/Info.plist` (without it macOS would close the
+app), and the signed app's hardened runtime is allowed the camera by
+`desktop/build/darwin/entitlements.plist`. On Linux, WebKitGTK keeps the camera off and
+refuses it unless the app allows it, so `desktop/camera_linux.go` turns it on and allows
+it once the page loads.
 
 ## Troubleshooting
 

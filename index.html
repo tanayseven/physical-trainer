@@ -505,16 +505,28 @@ function compose() {
   const m = $('msg'); if (m.textContent) { rx.fillStyle = m.className === 'good' ? '#c8f550' : m.className === 'bad' ? '#ff5a5a' : '#e8edf3'; rx.font = '600 30px Inter, sans-serif'; rx.fillText(m.textContent, 36, 690); }
   rx.fillStyle = '#ff5a5a'; rx.beginPath(); rx.arc(1250, 30, 9, 0, 7); rx.fill();
 }
+// The Android app's web view can neither download a recording nor save one, so it has no
+// Record button
+if (window.Capacitor?.getPlatform?.() === 'android') $('recBtn').style.display = 'none';
 $('recBtn').onclick = () => {
   if (recorder) { recorder.stop(); return; }
   const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
   chunks = []; recorder = new MediaRecorder(rc.captureStream(30), { mimeType: type, videoBitsPerSecond: 5e6 });
   recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
-  recorder.onstop = () => {
+  recorder.onstop = async () => {
     const blob = new Blob(chunks, { type }), a = $('dl');
-    a.href = URL.createObjectURL(blob); a.download = `workout-${cur}-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
-    a.style.display = 'inline-block'; a.click();
+    const name = `workout-${cur}-${new Date().toLocaleString('sv').replace(/[: ]/g, '-')}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
     recorder = null; $('recBtn').textContent = 'Record session'; $('recBtn').classList.remove('live');
+    // The desktop app's web view can't download, so it saves through the app's own dialog
+    const desktop = window.go?.main?.App;
+    if (desktop) {
+      const data = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+      for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
+      try { await desktop.SaveVideo(name, btoa(bin)); } catch (err) { alert(`Couldn't save the recording: ${err}`); }
+      return;
+    }
+    a.href = URL.createObjectURL(blob); a.download = name;
+    a.style.display = 'inline-block'; a.click();
   };
   recorder.start(500); $('recBtn').textContent = 'Stop recording'; $('recBtn').classList.add('live');
 };
