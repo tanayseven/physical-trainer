@@ -27,7 +27,7 @@ java = "temurin-21.0.13+9.0.LTS"
 # the system's web view, and nfpm, which packages the Linux one (desktop.yml)
 go = "1.27.4"
 "go:github.com/wailsapp/wails/v2/cmd/wails" = "v2.17.1"
-"aqua:goreleaser/nfpm" = "2.49.1"
+"aqua:goreleaser/nfpm" = "2.49.2"
 
 [tasks.dev]
 description = "Serve the app on http://localhost:5173 (camera access needs localhost or https)"
