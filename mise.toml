@@ -26,7 +26,7 @@ java = "temurin-21.0.13+9.0.LTS"
 # The desktop apps for Windows, macOS and Linux: Go, Wails, which builds them around
 # the system's web view, and nfpm, which packages the Linux one (desktop.yml)
 go = "1.27.5"
-"go:github.com/wailsapp/wails/v2/cmd/wails" = "v2.17.1"
+"go:github.com/wailsapp/wails/v2/cmd/wails" = "v2.17.2"
 "aqua:goreleaser/nfpm" = "2.49.2"
 
 [tasks.dev]
