@@ -22,6 +22,9 @@ allprojects {
         google()
         mavenCentral()
     }
+    // The generated Cordova plugins project loops over this list of post-build hooks.
+    // Nothing here contributes one, so it stays empty.
+    ext.cdvPluginPostBuildExtras = []
 }
 
 task clean(type: Delete) {
