@@ -20,7 +20,7 @@ disable_backends = ["asdf"]
 # Runs the local dev server (scripts/serve.mjs) and Capacitor's CLI, which needs Node 22
 # or newer. The app itself is one HTML page that loads Three.js and MediaPipe from
 # jsDelivr, so there's nothing to build.
-node = "26.15.0"
+node = "26.15.1"
 # For Gradle's Android build (.github/workflows/android.yml)
 java = "temurin-21.0.13+9.0.LTS"
 # The desktop apps for Windows, macOS and Linux: Go, Wails, which builds them around
