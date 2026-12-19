@@ -3,7 +3,7 @@ module github.com/tanayseven/physical-trainer/desktop
 go 1.27.4
 
 require (
-	github.com/wailsapp/wails/v2 v2.17.3
+	github.com/wailsapp/wails/v2 v2.17.4
 	github.com/wailsapp/wails/v3 v3.1.0
 )
 
