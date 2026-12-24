@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/wailsapp/wails/v2 v2.17.4
+	github.com/wailsapp/wails/v3 v3.2.0
 )
 
 require (
