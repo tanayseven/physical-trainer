@@ -6,7 +6,10 @@
   "packageRules": [
     {
       "description": "The desktop app is built on Wails v2 (github.com/wailsapp/wails/v2), whose CLI is installed from the v2 module path. Wails v3 is a different module (wails/v3) with a different API, so v3 tags must not be offered for the v2 CLI",
-      "matchPackageNames": ["go:github.com/wailsapp/wails/v2/cmd/wails"],
+      "matchPackageNames": [
+        "go:github.com/wailsapp/wails/v2/cmd/wails",
+        "github.com/wailsapp/wails/v2"
+      ],
       "allowedVersions": "<3"
     }
   ]
